@@ -1,0 +1,27 @@
+
+h1{
+    color:brown;
+}
+
+p{
+    font-weight:bold;
+    font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
+    color:aqua;
+}
+
+table{
+    background-color: antiquewhite;
+    color: blue;
+}
+
+.gender{
+    color:greenyellow;
+}
+
+a{
+    color:yellowgreen;
+}
+
+img{
+    border-radius: 30px;
+}

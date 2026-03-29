@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FocusFlow Elite — Task Masters</title>
+    <style>
+        :root {
+            --bg: #020617;
+            --card: rgba(30, 41, 59, 0.7);
+            --accent: #38bdf8;
+            --text: #f8fafc;
+            --success: #22c55e;
+            --gold: #fbbf24;
+            --danger: #ef4444;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .bg-animation {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            background: radial-gradient(circle at 10% 20%, #1e1b4b 0%, transparent 40%),
+                        radial-gradient(circle at 90% 80%, #0c4a6e 0%, transparent 40%);
+        }
+
+        .container { max-width: 800px; width: 100%; z-index: 1; }
+
+        .header { display: flex; justify-content: space-between; width: 100%; margin-bottom: 20px; font-weight: bold; }
+
+        .card {
+            background: var(--card);
+            backdrop-filter: blur(15px);
+            padding: 25px;
+            border-radius: 24px;
+            border: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 20px;
+        }
+
+        .input-group { display: flex; gap: 10px; margin-bottom: 20px; }
+        input { 
+            flex: 1; background: #1e293b; border: 1px solid #334155; 
+            color: white; padding: 12px; border-radius: 12px; 
+        }
+
+        .task-item {
+            background: rgba(255,255,255,0.05);
+            padding: 15px;
+            border-radius: 15px;
+            margin-bottom: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            border-left: 4px solid var(--accent);
+            transition: 0.3s;
+        }
+
+        .task-header { display: flex; justify-content: space-between; align-items: center; }
+        
+        .task-timer-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(0,0,0,0.2);
+            padding: 10px;
+            border-radius: 10px;
+        }
+
+        .timer-val { font-family: monospace; font-size: 1.2rem; color: var(--accent); min-width: 60px; }
+
+        button { 
+            background: var(--accent); border: none; padding: 8px 15px; 
+            border-radius: 8px; cursor: pointer; font-weight: bold; color: var(--bg);
+            transition: 0.3s;
+        }
+
+        button:disabled { cursor: not-allowed; }
+
+        /* Стиль для кнопки "Завершить" (зеленая и прозрачная) */
+        .btn-finish {
+            background: rgba(34, 197, 94, 0.4); 
+            color: white;
+            border: 1px solid var(--success);
+        }
+
+        .btn-finish:hover { background: rgba(34, 197, 94, 0.6); }
+
+        .task-item.completed {
+            border-left-color: var(--success);
+            opacity: 0.7;
+        }
+
+        .task-item.completed .timer-val { color: var(--success); }
+
+        /* Оверлей и модалка */
+        .overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 100; }
+        #winModal {
+            display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: #1e293b; padding: 30px; border-radius: 24px; z-index: 101; text-align: center; border: 2px solid var(--gold);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="bg-animation"></div>
+
+    <div class="container">
+        <div class="header">
+            <div id="lvl">Уровень 1</div>
+            <div style="color: var(--gold)" id="xp">0 XP</div>
+        </div>
+
+        <div class="card">
+            <h2>🎯 Новая цель</h2>
+            <div class="input-group">
+                <input type="text" id="taskInput" placeholder="Например: Сделать домашку">
+                <input type="number" id="timeInput" value="25" style="width: 60px;" title="Минуты">
+                <button onclick="addTask()">Добавить</button>
+            </div>
+        </div>
+
+        <div id="taskList"></div>
+    </div>
+
+    <div class="overlay" id="overlay"></div>
+    <div id="winModal">
+        <h2 style="color: var(--gold)">🏆 ЦЕЛЬ ДОСТИГНУТА!</h2>
+        <p id="modalText">+500 XP начислено</p>
+        <button onclick="closeModal()">Продолжить</button>
+    </div>
+
+    <script>
+        let tasks = JSON.parse(localStorage.getItem('focusTasksV5')) || [];
+        let totalXP = parseInt(localStorage.getItem('focusXPV5')) || 0;
+        let activeIntervals = {};
+
+        // Защита от закрытия окна (сработает системное окно)
+        window.addEventListener('beforeunload', (e) => {
+            const isAnyRunning = tasks.some(t => t.isRunning);
+            if (isAnyRunning) {
+                e.preventDefault();
+                e.returnValue = ''; // Текст браузер поставит свой
+            }
+        });
+
+        function addTask() {
+            const text = document.getElementById('taskInput').value.trim();
+            const mins = parseInt(document.getElementById('timeInput').value);
+            
+            if (!text || isNaN(mins)) return;
+
+            const newTask = {
+                id: Date.now(),
+                text: text,
+                timeLeft: mins * 60,
+                isRunning: false,
+                isDone: false
+            };
+
+            tasks.push(newTask);
+            document.getElementById('taskInput').value = '';
+            saveAndRender();
+        }
+
+        function toggleTaskTimer(id) {
+            const task = tasks.find(t => t.id === id);
+            if (!task || task.isDone) return;
+
+            if (task.isRunning) {
+                clearInterval(activeIntervals[id]);
+                task.isRunning = false;
+            } else {
+                task.isRunning = true;
+                activeIntervals[id] = setInterval(() => {
+                    task.timeLeft--;
+                    if (task.timeLeft <= 0) {
+                        completeTask(id);
+                    }
+                    render();
+                }, 1000);
+            }
+            render();
+        }
+
+        function completeTask(id) {
+            const task = tasks.find(t => t.id === id);
+            if (!task || task.isDone) return;
+
+            clearInterval(activeIntervals[id]);
+            task.isRunning = false;
+            task.isDone = true;
+            task.timeLeft = 0; // Сбрасываем время в ноль
+            
+            totalXP += 500;
+            saveAndRender();
+            showModal();
+        }
+
+        function deleteTask(id) {
+            clearInterval(activeIntervals[id]);
+            tasks = tasks.filter(t => t.id !== id);
+            saveAndRender();
+        }
+
+        function saveAndRender() {
+            localStorage.setItem('focusTasksV5', JSON.stringify(tasks));
+            localStorage.setItem('focusXPV5', totalXP);
+            render();
+        }
+
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60);
+            const s = seconds % 60;
+            return `${m}:${s < 10 ? '0' : ''}${s}`;
+        }
+
+        function render() {
+            const list = document.getElementById('taskList');
+            document.getElementById('xp').textContent = `${totalXP} XP`;
+            document.getElementById('lvl').textContent = `Уровень ${Math.floor(totalXP / 1000) + 1}`;
+
+            list.innerHTML = tasks.map(t => `
+                <div class="task-item ${t.isDone ? 'completed' : ''}">
+                    <div class="task-header">
+                        <strong>${t.text}</strong>
+                        <button onclick="deleteTask(${t.id})" style="background:transparent; color:gray; font-size:18px">✕</button>
+                    </div>
+                    <div class="task-timer-controls">
+                        <span class="timer-val">${formatTime(t.timeLeft)}</span>
+                        
+                        ${!t.isDone ? `
+                            <button onclick="toggleTaskTimer(${t.id})" style="background: ${t.isRunning ? '#ef4444' : '#38bdf8'}; color: white;">
+                                ${t.isRunning ? 'Пауза' : 'Старт'}
+                            </button>
+                            <button class="btn-finish" onclick="completeTask(${t.id})">Завершить</button>
+                        ` : `
+                            <button disabled style="background: rgba(34, 197, 94, 0.2); color: #22c55e; border: 1px solid #22c55e;">
+                                Выполнено ✅
+                            </button>
+                        `}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function showModal() {
+            document.getElementById('overlay').style.display = 'block';
+            document.getElementById('winModal').style.display = 'block';
+        }
+
+        function closeModal() {
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('winModal').style.display = 'none';
+        }
+
+        render();
+    </script>
+</body>
+</html>
